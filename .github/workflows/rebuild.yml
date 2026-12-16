@@ -1,0 +1,88 @@
+name: 手机阅读版 · 更新与发布
+
+on:
+  schedule:
+    # UTC 22:00 = 北京时间次日 06:00；GitHub 排队时可能延迟。
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/reader/**
+      - tools/lib/book.mjs
+      - tools/lib/split-items.mjs
+      - reader/**
+      - index.html
+      - README.md
+      - .github/workflows/rebuild.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-pages
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPOSITORY: eternity4719/HowToLiveBetter
+  UPSTREAM_BRANCH: main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 验证构建器
+        run: node tools/reader/test.mjs
+      - name: 拉取上游正文
+        env:
+          UPSTREAM_DIR: ${{ runner.temp }}/reader-upstream
+        run: git clone --depth 1 --branch "$UPSTREAM_BRANCH" "https://github.com/$UPSTREAM_REPOSITORY.git" "$UPSTREAM_DIR"
+      - name: 生成手机阅读页
+        run: node tools/reader/build.mjs --repo "$RUNNER_TEMP/reader-upstream" --source "https://github.com/$UPSTREAM_REPOSITORY" --branch "$UPSTREAM_BRANCH"
+      - name: 验证完整性与可重复构建
+        run: |
+          node tools/reader/check.mjs reader/index.html
+          cp reader/index.html "$RUNNER_TEMP/reader-first.html"
+          node tools/reader/build.mjs --repo "$RUNNER_TEMP/reader-upstream" --source "https://github.com/$UPSTREAM_REPOSITORY" --branch "$UPSTREAM_BRANCH"
+          cmp reader/index.html "$RUNNER_TEMP/reader-first.html"
+      - name: 内容变化才提交
+        run: |
+          set -euo pipefail
+          git add -- reader/index.html
+          if git diff --cached --quiet -- reader/index.html; then
+            echo "阅读页没有变化，不创建提交" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: 更新手机阅读版正文"
+            git push origin HEAD:main
+            echo "已更新 reader/index.html" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: 打包网站
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader-site"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/reader-site"
+          cp reader/index.html "$RUNNER_TEMP/reader-site/reader/index.html"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/reader-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

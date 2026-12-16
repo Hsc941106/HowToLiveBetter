@@ -22,6 +22,10 @@
 
 ### [打开在线检索页](https://eternity4719.github.io/HowToLiveBetter/) · [让 AI 照书回答（skill）](skills/life-decision-guide/README.md)
 
+### [打开手机阅读版：目录、搜索、继续阅读](https://hsc941106.github.io/HowToLiveBetter/reader/)
+
+手机浏览器直接打开，无需安装或登录。每天北京时间 06:00 自动检查上游正文更新。[维护说明](tools/reader/README.md)
+
 AI 助手 skill 支持 Claude Code 和 Codex。装上后直接问「替朋友担保签不签」，它先查书里的条目再回答，并注明出自第几节第几条。
 
 <table>
